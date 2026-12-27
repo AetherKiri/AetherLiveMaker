@@ -57,6 +57,7 @@ public sealed partial class LmVm : IDisposable
         ScreenCapture = screenCapture ?? new HeadlessScreenCapture(); SystemHost = system ?? new HeadlessSystemHost();
         Scene.Removed += item => { mediaStops.Remove(item.Name); MediaHost(item).Stop(item.Name); StopCinemaSounds(item); StopControlAnimations(item); StopPreviewSounds(item.PreviewSelection); ClearText(item); };
         Scene.Removed += UnbindPreviewChildren;
+        Scene.Removed += DiscardPendingHover;
         Scene.Reparented += item => { foreach (var nested in new[] { item }.Concat(Scene.DrawOrder(item.Name))) RefreshCinemaPause(nested); };
         systemValues["@SoundON"] = true; systemValues["@TextDelay"] = 50;
         systemValues["@SelIndex"] = -1; systemValues["@SelStr"] = ""; systemValues["@HistoryMaxCount"] = 100;
@@ -258,6 +259,23 @@ public sealed partial class LmVm : IDisposable
         if (key is not null && !activeEvents.Add(key)) return;
         events.Enqueue(new(script, sender.Name, kind, parameters ?? [], key, sender.TextPlayback?.Origin ?? sender.Origin ?? Location));
     }
+    private void DiscardPendingHover(SceneObject item)
+    {
+        // A load callback can remove a menu before the pointer update for
+        // its restored slot runs. An enter handler would then create its
+        // highlights on the root surface. Preserve notifications and clicks.
+        for (int remaining = events.Count; remaining > 0; --remaining)
+        {
+            var evt = events.Dequeue();
+            if (evt.Kind is PropertyType.PR_ONMOUSEIN or PropertyType.PR_ONMOUSEMOVE &&
+                evt.Sender.Equals(item.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (evt.Key is not null) activeEvents.Remove(evt.Key);
+            }
+            else events.Enqueue(evt);
+        }
+    }
+
     private void DispatchNext()
     {
         var evt = events.Dequeue();

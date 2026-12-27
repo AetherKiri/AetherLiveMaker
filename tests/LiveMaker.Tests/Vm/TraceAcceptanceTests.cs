@@ -13,6 +13,32 @@ namespace LiveMaker.Tests.Vm;
 
 public sealed class TraceAcceptanceTests
 {
+    [Fact]
+    public void RemovingAHoverTargetCancelsOnlyItsPendingPointerUpdates()
+    {
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Variable("calls", OperandType.Integer, VariableScope.Global, "0"), Wait("TRUE", 0)));
+        scripts.Add("old.lsb", Script(Calc("calls = calls + 100")));
+        scripts.Add("notify.lsb", Script(Calc("calls = calls + 10")));
+        scripts.Add("new.lsb", Script(Calc("calls = calls + 1")));
+        using var vm = new LmVm(scripts);
+        vm.Start("main.lsb"); vm.Update(0);
+        var old = vm.Scene.Create("slot", SceneObjectKind.Box);
+        old.Set(PropertyType.PR_ONMOUSEIN, "old.lsb");
+        old.Set(PropertyType.PR_ONMOUSEMOVE, "old.lsb");
+        old.Set(PropertyType.PR_ONNOTIFY, "notify.lsb");
+        vm.QueueObjectEvent(old, PropertyType.PR_ONMOUSEIN);
+        vm.QueueObjectEvent(old, PropertyType.PR_ONNOTIFY);
+        vm.QueueObjectEvent(old, PropertyType.PR_ONMOUSEMOVE);
+        vm.Scene.Delete(old.Name);
+        var replacement = vm.Scene.Create("slot", SceneObjectKind.Box);
+        replacement.Set(PropertyType.PR_ONMOUSEIN, "new.lsb");
+        vm.QueueObjectEvent(replacement, PropertyType.PR_ONMOUSEIN);
+        vm.Update(1); vm.Update(2);
+        Assert.Empty(vm.Diagnostics.Errors);
+        Assert.Equal(11, vm.Expressions.Resolve("calls")!.Value.AsInt());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
