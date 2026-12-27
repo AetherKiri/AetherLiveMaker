@@ -7,6 +7,7 @@ typedef struct lm_host {
     void* context;
     void (*log)(void*, int32_t, const char*);
     void* (*media_symbol)(const char*);
+    int32_t (*sha256)(const uint8_t*, uintptr_t, uint8_t*);
 } lm_host;
 
 typedef struct lm_frame {

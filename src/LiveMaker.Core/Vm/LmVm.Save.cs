@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 using System.Text.Json;
 using LiveMaker.Core.Expressions;
 using LiveMaker.Core.Formats.Lsb;
@@ -83,7 +82,7 @@ public sealed partial class LmVm
     }
     public string GetSaveCaption(int slot) => Saves?.GetCaption(slot) ?? "";
     /// <summary>Deterministic continuation fingerprint, excluding persistent status and host/diagnostic counters.</summary>
-    public string GetSaveFingerprint() => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+    public string GetSaveFingerprint() => Convert.ToHexStringLower(ContentHash.Sha256(JsonSerializer.SerializeToUtf8Bytes(
         CaptureSupplement(CaptureGame(), status: false), VmSaveJson.Default.VmSaveSupplement)));
     public bool SaveGame(int slot, string caption, string afterLoadScript = "", uint afterLoadLabel = 0)
     {
@@ -390,7 +389,7 @@ public sealed partial class LmVm
         {
             BrightnessModel = 1,
             NativeSchedulerLayout = 1,
-            NativeHash = deferValues ? "" : Convert.ToHexStringLower(SHA256.HashData(nativeBytes ?? SaveDataCodec.Write(record))),
+            NativeHash = deferValues ? "" : Convert.ToHexStringLower(ContentHash.Sha256(nativeBytes ?? SaveDataCodec.Write(record))),
             Strings = deferValues ? [] : StringFields(record).Select(f => ((LsbString)f.Value).Text).ToArray(),
             DatabaseStrings = deferValues ? [] : Expressions.Database.Tables.Where(t => t.IsStatus == status).Select(t => new SavedDbStrings(t.Name,
                 t.Records.Select(row => row.Select(v => v.Type == OperandType.String ? v.AsString() : "").ToArray()).ToArray())).ToList()
@@ -432,7 +431,7 @@ public sealed partial class LmVm
             Diagnostics.Warn(Now, $"Ignored VM save supplement key={key}; reason=invalid-json:{ex.Message}", Location, "Save");
             return null;
         }
-        var expected = Convert.ToHexStringLower(SHA256.HashData(SaveDataCodec.Write(native)));
+        var expected = Convert.ToHexStringLower(ContentHash.Sha256(SaveDataCodec.Write(native)));
         if (extra.Version != 1)
         {
             Diagnostics.Warn(Now, $"Ignored VM save supplement key={key}; reason=version:{extra.Version}; expectedVersion=1", Location, "Save");

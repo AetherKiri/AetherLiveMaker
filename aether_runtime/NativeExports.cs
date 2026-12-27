@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Security.Cryptography;
+using LiveMaker.Core;
 using FFmpeg.AutoGen;
 using LiveMaker.Core.Vm;
 using LiveMaker.Media.Video;
@@ -16,12 +16,23 @@ internal static unsafe class NativeExports
         public nint Context;
         public delegate* unmanaged[Cdecl]<nint, int, byte*, void> Log;
         public delegate* unmanaged[Cdecl]<byte*, nint> MediaSymbol;
+        public delegate* unmanaged[Cdecl]<byte*, nuint, byte*, int> Sha256;
 
         public readonly void Report(int level, string message)
         {
             if (Log == null) return;
             fixed (byte* utf8 = Encoding.UTF8.GetBytes(message + '\0')) Log(Context, level, utf8);
         }
+    }
+
+    private static delegate* unmanaged[Cdecl]<byte*, nuint, byte*, int> nativeHash;
+    private static byte[] Hash(ReadOnlySpan<byte> bytes)
+    {
+        byte[] digest = new byte[32];
+        fixed (byte* src = bytes)
+        fixed (byte* dst = digest)
+            if (nativeHash(src, (nuint)bytes.Length, dst) == 0) throw new InvalidOperationException("SHA-256 failed.");
+        return digest;
     }
 
     private sealed class MediaResolver(Host host) : IFunctionResolver
@@ -77,11 +88,16 @@ internal static unsafe class NativeExports
         try
         {
             void Warn(string message) => callbacks.Report(3, message);
+            if (callbacks.Sha256 != null)
+            {
+                nativeHash = callbacks.Sha256;
+                ContentHash.Override = Hash;
+            }
             var backend = new FfmpegBackend(new MediaResolver(callbacks), Warn);
             string directory = Marshal.PtrToStringUTF8((nint)root)!;
             // Match GameSaveLocations.resolve, including the spelling of decomposed names on macOS.
             string path = Path.GetFullPath(directory).Replace('\\', '/').TrimEnd('/');
-            string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..20];
+            string key = Convert.ToHexStringLower(ContentHash.Sha256(Encoding.UTF8.GetBytes(path)))[..20];
             string storage = Path.Combine(Marshal.PtrToStringUTF8((nint)writable)!, "livemaker", "saves", key);
             var game = new GameSession(directory, storage, backend, virtualAudio != 0, Warn);
             *frame = new() { Width = (uint)game.Frame.Width, Height = (uint)game.Frame.Height, Serial = game.Sequence };

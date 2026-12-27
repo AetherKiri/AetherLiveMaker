@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using LiveMaker.Core.Formats.Lsb;
 
@@ -258,6 +257,6 @@ internal sealed class PageTextCodec
 
 internal static class TranslationHash
 {
-    public static string Bytes(ReadOnlySpan<byte> bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
+    public static string Bytes(ReadOnlySpan<byte> bytes) => "sha256:" + Convert.ToHexStringLower(ContentHash.Sha256(bytes));
     public static string Text(string text) => Bytes(LsbExtendedFormat.Utf8.GetBytes(text));
 }

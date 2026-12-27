@@ -33,7 +33,7 @@ public sealed class VfsScriptSource(GameFileSystem files, LmEncoding encoding, b
             script = resolved.Path.EndsWith(".lsc", StringComparison.OrdinalIgnoreCase)
                 ? LscReader.Read(bytes, encoding, files.Exists("live.lpr") ? LprProject.Read(files.ReadAllBytes("live.lpr"), encoding) : null)
                 : LsbScript.Read(bytes, encoding.GameEncoding, deferText);
-            if (trackContent) SourceHashes[path] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes.Span));
+            if (trackContent) SourceHashes[path] = Convert.ToHexStringLower(ContentHash.Sha256(bytes.Span));
             script = Transform?.Invoke(path, script) ?? script;
             cache.Add(path, script);
         }

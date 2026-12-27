@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using LiveMaker.Core;
 using System.Diagnostics;
 using LiveMaker.Media.Diagnostics;
 using MeltySynth;
@@ -66,7 +66,7 @@ public sealed partial class MixerAudioHost(AudioMixer mixer, bool virtualClock, 
     public void TrimIdle() { if (lifetime?.IdleSeconds != 0 && cache.Count > pinned.Count) Trim(); }
     public void Load(string name, string source, ReadOnlyMemory<byte> data, long now)
     {
-        var key = Convert.ToHexString(SHA256.HashData(data.Span));
+        var key = Convert.ToHexString(ContentHash.Sha256(data.Span));
         if (!cache.TryGet(key, out var clip))
         {
             long started = Stopwatch.GetTimestamp();

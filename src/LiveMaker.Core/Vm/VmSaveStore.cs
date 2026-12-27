@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using LiveMaker.Core.Archive;
 using LiveMaker.Core.Formats.SaveDat;
@@ -37,7 +36,7 @@ public sealed class VmSaveStore
         var identity = System.IO.Path.GetFullPath(Directory.Exists(game) ? game : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(game))!);
         if (OperatingSystem.IsWindows()) identity = identity.ToUpperInvariant();
         else if (OperatingSystem.IsMacOS()) identity = identity.Normalize();
-        var hash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)))[..20];
+        var hash = Convert.ToHexStringLower(ContentHash.Sha256(System.Text.Encoding.UTF8.GetBytes(identity)))[..20];
         return System.IO.Path.Combine(playerDirectory ?? AppContext.BaseDirectory, "saves", hash);
     }
     internal static string SlotKey(int slot) => "GAMESAVEDATA" + slot.ToString(CultureInfo.InvariantCulture);
@@ -59,7 +58,7 @@ public sealed class VmSaveStore
             if (ReadCaptionHeader(json) is { } header)
             {
                 var native = entry.Record is null ? entry.Payload.View.Span : entry.GetBytes();
-                if (header.Hash == Convert.ToHexStringLower(SHA256.HashData(native))) return header.Caption;
+                if (header.Hash == Convert.ToHexStringLower(ContentHash.Sha256(native))) return header.Caption;
             }
         }
         if (entry.Record is not null) return entry.Record.Text("Caption");

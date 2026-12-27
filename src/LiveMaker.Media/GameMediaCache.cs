@@ -1,5 +1,5 @@
 using System.Text;
-using System.Security.Cryptography;
+using LiveMaker.Core;
 using System.Diagnostics;
 using LiveMaker.Core.Archive;
 using LiveMaker.Core.Formats.Gal;
@@ -121,7 +121,7 @@ public sealed class GameMediaCache
         // Legacy callback mounts and external physical save: files have no owned revision.
         // Keep content detection there, including same-size edits with a preserved timestamp.
         if (resolved is not null && version is not { CompareContent: false })
-        { current = files.ReadView(resolved); hash = Convert.ToHexString(SHA256.HashData(current.Value.Span)); }
+        { current = files.ReadView(resolved); hash = Convert.ToHexString(ContentHash.Sha256(current.Value.Span)); }
         if (revisions.TryGetValue(key, out var old) && (resolved is null || old != (version, hash))) images.Remove(key);
         if (!images.TryGet(key, out var set))
         {

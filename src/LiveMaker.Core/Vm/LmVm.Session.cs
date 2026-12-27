@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using LiveMaker.Core.Archive;
 using LiveMaker.Core.Db;
@@ -52,7 +51,7 @@ internal sealed record FrozenVm(SaveRecord Game, VmSaveSupplement Supplement, Se
         LmVm.WriteVariableEntries(record, Mapper, Variables);
         record["Database"].Value = Mapper.Database(Tables, ActiveTable, Game.Record("Database"));
         var native = SaveDataCodec.Write(record);
-        Supplement.NativeHash = Convert.ToHexStringLower(SHA256.HashData(native));
+        Supplement.NativeHash = Convert.ToHexStringLower(ContentHash.Sha256(native));
         Supplement.Strings = NativeSaveMapper.StringFields(record).Select(f => ((LsbString)f.Value).Text).ToArray();
         Supplement.DatabaseStrings = Tables.Select(t => new SavedDbStrings(t.Name, t.Records.Select(row => row.Select(v => v.Type == OperandType.String ? v.AsString() : "").ToArray()).ToArray())).ToList();
         return (native, JsonSerializer.SerializeToUtf8Bytes(Supplement, SessionValueJson.Default.VmSaveSupplement));
@@ -105,7 +104,7 @@ public sealed partial class LmVm
         var record = SaveDataCodec.ReadGame(native, new() { Encoding = Expressions.Encoding.GameEncoding, ResolveCommand = ResolveSaveCommand,
             ResolveTrackCount = path => SaveCinemaTracks.Count(Files, path, Expressions.Encoding.GameEncoding) });
         var extra = JsonSerializer.Deserialize(companion, SessionValueJson.Default.VmSaveSupplement);
-        if (extra is not { Version: 1 } || extra.NativeHash != Convert.ToHexStringLower(SHA256.HashData(native))) throw new InvalidDataException("Invalid session companion.");
+        if (extra is not { Version: 1 } || extra.NativeHash != Convert.ToHexStringLower(ContentHash.Sha256(native))) throw new InvalidDataException("Invalid session companion.");
         ApplyStrings(record, extra);
         if (record.Text("AfterLoadScript").Length != 0 || extra.Frames.Count != state.Frames.Length || state.NextOrder is < 0 or long.MaxValue || extra.Objects.Any(o => o.Order < 0 || o.Order >= state.NextOrder)
             || extra.Objects.Select(o => o.Order).Distinct().Count() != extra.Objects.Count || record.Records("Variables").Any(v => v.Get<byte>("Persistent") != 0)
