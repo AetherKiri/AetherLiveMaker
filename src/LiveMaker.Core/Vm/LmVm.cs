@@ -215,7 +215,14 @@ public sealed partial class LmVm : IDisposable
         FinishMenuPreparation(frame);
         if (frame.ResultVariable.Length != 0 && Current is not null)
         {
-            if (frame.ResultValues.IsArray && !frame.ResultVariable.Contains('[', StringComparison.Ordinal) && Expressions.Resolve(frame.ResultVariable)?.Variable is { } target)
+            // LiveNovel Call may specify a bare return destination without
+            // a preceding VarNew. Match livenyan's assignment rule for a
+            // missing name only. Indexed and system destinations still use
+            // the normal reference checks, and GetProp remains strict.
+            bool indexed = frame.ResultVariable.Contains('[', StringComparison.Ordinal);
+            if (!indexed && !frame.ResultVariable.StartsWith('@') && Expressions.Resolve(frame.ResultVariable) is null)
+                Expressions.Variables.Declare(frame.ResultVariable, frame.ResultValues.Type, VariableScope.Global, () => frame.Result);
+            if (frame.ResultValues.IsArray && !indexed && Expressions.Resolve(frame.ResultVariable)?.Variable is { } target)
             {
                 target.Replace(frame.ResultValues.Values);
                 if (frame.ResultValues.Dimensions.Count > 1) target.Resize(frame.ResultValues.Dimensions.ToArray());

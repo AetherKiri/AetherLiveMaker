@@ -57,6 +57,9 @@ internal sealed unsafe class FfmpegPicture : IDisposable
         }
         if (ms < 0) return ms;
         rgba->color_primaries = candidate->color_primaries; rgba->color_trc = candidate->color_trc;
+        // This is a colorspace conversion. Preserve field order for
+        // interlaced WMV and reset the flags when the next frame is progressive.
+        rgba->flags = candidate->flags & (ffmpeg.AV_FRAME_FLAG_INTERLACED | ffmpeg.AV_FRAME_FLAG_TOP_FIELD_FIRST);
         Check(ffmpeg.sws_scale_frame(scale, rgba, candidate), "convert video to RGBA");
         return ms;
     }

@@ -265,7 +265,7 @@ public static partial class GalDecoder
             if (doc.Compression == 2)
             {
                 var jpeg = StandardImageCodec.Decode(color);
-                if (jpeg.Width != frame.Width || jpeg.Height != frame.Height || frame.BitsPerPixel != 24)
+                if (jpeg.Width != frame.Width || jpeg.Height != frame.Height || frame.BitsPerPixel is not (8 or 24))
                     throw new InvalidDataException("GAL JPEG dimensions/pixel format mismatch.");
                 color = new byte[Stride(frame.Width, 24) * frame.Height];
                 for (int y = 0; y < frame.Height; y++)
@@ -288,7 +288,7 @@ public static partial class GalDecoder
             alpha = Unpack(alpha, doc, frame, previous, true);
         }
         layer.ColorData = color; layer.AlphaData = alpha;
-        layer.Image = ConvertPixels(frame, layer);
+        layer.Image = ConvertPixels(frame, layer, doc.Compression == 2);
     }
 
     private static byte[] Unpack(byte[] packed, GalDocument doc, GalFrame f, List<GalFrame> previous, bool alpha)
@@ -366,11 +366,23 @@ public static partial class GalDecoder
         return output;
     }
 
-    private static RgbaImage ConvertPixels(GalFrame f, GalLayer layer)
+    private static int PaletteColor(GalFrame frame, int key)
+    {
+        if (key < 0 || key * 4L + 3 >= frame.Palette.Length) return key;
+        int offset = key * 4;
+        return frame.Palette[offset] << 16 | frame.Palette[offset + 1] << 8 | frame.Palette[offset + 2];
+    }
+
+    private static RgbaImage ConvertPixels(GalFrame f, GalLayer layer, bool jpeg)
     {
         byte[] pixels = new byte[checked(f.Width * f.Height * 4)];
         if (layer.IsEmpty) return new(f.Width, f.Height, pixels);
-        int bpp = StorageBpp(f.BitsPerPixel), stride = Stride(f.Width, bpp), alphaStride = Stride(f.Width, 8);
+        // Indexed GaleX documents can contain full-color JPEG layers.
+        // Preserve the authored palette for transparency keys, but address
+        // the decoded BGR rows using their actual storage format.
+        int bpp = jpeg ? 24 : StorageBpp(f.BitsPerPixel);
+        int transparent = jpeg && f.BitsPerPixel == 8 ? PaletteColor(f, layer.TransparentColor) : layer.TransparentColor;
+        int stride = Stride(f.Width, bpp), alphaStride = Stride(f.Width, 8);
         bool hasAlpha = layer.AlphaEnabled && layer.AlphaData.Length != 0;
         for (int y = 0; y < f.Height; y++)
             for (int x = 0; x < f.Width; x++)
@@ -397,7 +409,7 @@ public static partial class GalDecoder
                     if (bpp == 32) a = layer.ColorData[s + 3];
                 }
                 if (hasAlpha) a = layer.AlphaData[y * alphaStride + x];
-                else if (layer.TransparentColor >= 0 && native == layer.TransparentColor) a = 0;
+                else if (transparent >= 0 && native == transparent) a = 0;
                 pixels[p + 3] = a;
             }
         return new(f.Width, f.Height, pixels);
@@ -433,8 +445,7 @@ public static partial class GalDecoder
         if (f.TransparentColor >= 0)
         {
             int key = f.TransparentColor;
-            if (f.BitsPerPixel <= 8 && key * 4L + 3 < f.Palette.Length)
-                key = f.Palette[key * 4] << 16 | f.Palette[key * 4 + 1] << 8 | f.Palette[key * 4 + 2];
+            if (f.BitsPerPixel <= 8) key = PaletteColor(f, key);
             else if (f.BitsPerPixel is 15 or 16)
                 key = (((key >> 10) & 31) * 255 / 31) << 16 | (((key >> 5) & 31) * 255 / 31) << 8 | (key & 31) * 255 / 31;
             for (int i = 0; i < pixels.Length; i += 4)

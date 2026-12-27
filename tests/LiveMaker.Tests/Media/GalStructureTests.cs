@@ -177,6 +177,26 @@ public sealed class GalStructureTests
     }
 
     [Fact]
+    public void IndexedHeaderWithJpegPixelsUsesDecodedRgbRows()
+    {
+        const string xml = """
+            <Frames Width="3" Height="2" Bpp="8" Count="1" CompType="2">
+              <Frame><Layers><RGB>000000 ffffff</RGB><Layer/></Layers></Frame>
+            </Frames>
+            """;
+        using var jpg = new MemoryStream();
+        new ImageWriter().WriteJpg(Enumerable.Range(0, 18).Select(i => (byte)(i * 11)).ToArray(), 3, 2, ColorComponents.RedGreenBlue, jpg, 95);
+        using var stream = new MemoryStream(); using var writer = new BinaryWriter(stream);
+        writer.Write("GaleX200"u8); WriteCompressed(writer, Encoding.UTF8.GetBytes(xml));
+        writer.Write((int)jpg.Length); writer.Write(jpg.ToArray()); writer.Write(0);
+        var bytes = stream.ToArray();
+        var expected = StandardImageCodec.Decode(jpg.ToArray());
+        Assert.Equal(expected.Pixels, GalDecoder.Decode(bytes).Frames[0].Composite.Pixels);
+        Assert.Equal(expected.Pixels, GalDecoder.OpenForDisplay(bytes).GetFrame(0).Pixels);
+        Assert.Equal(8, GalDecoder.ReadMetadata(bytes).BitsPerPixel);
+    }
+
+    [Fact]
     public void PlaybackDecodesIndependentJpegFramesOnDemandWithExactAlphaAndLayerComposition()
     {
         const string xml = """

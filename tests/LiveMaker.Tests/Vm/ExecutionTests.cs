@@ -8,6 +8,22 @@ namespace LiveMaker.Tests.Vm;
 public sealed class ExecutionTests
 {
     [Fact]
+    public void CallCanIntroduceABareResultWithoutChangingDeclaredTypes()
+    {
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Variable("typed", OperandType.String, VariableScope.Global, "\"\""),
+            Call("child.lsb", "result"), Call("child.lsb", "typed"), Calc("result = result + 1")));
+        scripts.Add("child.lsb", Script(Calc("@Result = 41")));
+        using var vm = new LmVm(scripts);
+        vm.Start("main.lsb");
+        vm.Update(0);
+        Assert.Empty(vm.Diagnostics.Errors);
+        Assert.Equal(42, vm.Expressions.Resolve("result")!.Value.AsInt());
+        Assert.Equal(OperandType.String, vm.Expressions.Resolve("typed")!.Value.Type);
+        Assert.Equal("41", vm.Expressions.Resolve("typed")!.Value.AsString());
+    }
+
+    [Fact]
     public void CallsRestoreParametersAndLocalShadowingWithNamedAndNumericTargets()
     {
         var source = new MemoryScriptSource();
