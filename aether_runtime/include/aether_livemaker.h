@@ -15,6 +15,12 @@ typedef struct lm_frame {
     uint64_t serial;
 } lm_frame;
 
+typedef struct lm_edit {
+    int32_t x, y;
+    int32_t start, end; // Unicode scalar offsets, independent of UTF-8 byte length.
+    uint32_t length;
+} lm_edit;
+
 enum lm_event {
     LM_MOVE, LM_DOWN, LM_UP, LM_SCROLL, LM_KEYDOWN, LM_KEYUP, LM_TEXT, LM_SUSPEND
 };
@@ -26,6 +32,8 @@ typedef struct lm_api {
     int32_t (*event)(void*, int32_t, int32_t, float, float, float);
     int32_t (*read)(void*, uint8_t*, uintptr_t);
     void (*mix)(void*, float*, int32_t);
+    // Returns 1 for a writable focused control, 0 for no focus, -1 on error.
+    int32_t (*edit)(void*, lm_edit*, uint8_t*, uint32_t);
 } lm_api;
 
 #ifdef __cplusplus
