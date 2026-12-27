@@ -88,11 +88,20 @@ public sealed partial class FunctionLibrary(ExpressionRuntime runtime)
                 return array is null ? A(0).Values.Count : arguments.Count < 2 ? array.Count
                     : (uint)I(1) < array.Dimensions.Count ? array.Dimensions[^(I(1) + 1)] : 0;
             case CalcFunction.AddArray:
-                var append = A(0).RequireArray(); append.Replace(append.Values.Concat(A(1).Values).ToArray()); return append.Count;
+                // calc.html limits these three list operations to one dimension.
+                // Reentering an initializer with an already shaped table must
+                // neither flatten it nor shift the cells by one.
+                var append = A(0).RequireArray();
+                if (append.Dimensions.Count != 1 || A(1).Reference?.Variable?.Dimensions.Count > 1) return append.Count;
+                append.Replace(append.Values.Concat(A(1).Values)); return append.Count;
             case CalcFunction.InsertArray:
-                var insert = A(0).RequireArray(); var list = insert.Values.ToList(); list.InsertRange(Math.Clamp(I(1), 0, list.Count), A(2).Values.ToArray()); insert.Replace(list); return insert.Count;
+                var insert = A(0).RequireArray();
+                if (insert.Dimensions.Count != 1 || A(2).Reference?.Variable?.Dimensions.Count > 1) return insert.Count;
+                var list = insert.Values.ToList(); list.InsertRange(Math.Clamp(I(1), 0, list.Count), A(2).Values); insert.Replace(list); return insert.Count;
             case CalcFunction.DeleteArray:
-                var delete = A(0).RequireArray(); var items = delete.Values.ToList(); var start = Math.Clamp(I(1), 0, items.Count);
+                var delete = A(0).RequireArray();
+                if (delete.Dimensions.Count != 1) return delete.Count;
+                var items = delete.Values.ToList(); var start = Math.Clamp(I(1), 0, items.Count);
                 items.RemoveRange(start, Math.Clamp(I(2), 0, items.Count - start)); delete.Replace(items); return delete.Count;
             case CalcFunction.TrimArray:
                 var trim = A(0).RequireArray(); var removed = V(1, LmValue.Default(trim.Type)).ConvertTo(trim.Type);

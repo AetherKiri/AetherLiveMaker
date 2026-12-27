@@ -19,6 +19,31 @@ namespace LiveMaker.Player.Tests;
 public sealed class CinemaPresentationTests
 {
     [Fact]
+    public void AnimatedMenuEntryReceivesClicksWithinItsParentClip()
+    {
+        using var files = GameFileSystem.Open(TestArtifacts.DirectoryFor("empty-game"));
+        using var fonts = new FontProvider(new SystemFontCatalog());
+        var media = new GameMediaCache(files, LmEncoding.Cp932);
+        using var vm = new LmVm(new MemoryScriptSource()) { Files = files };
+        var panel = vm.Scene.Create("panel", SceneObjectKind.Box);
+        panel.Set(PropertyType.PR_LEFT, 20);
+        panel.Set(PropertyType.PR_WIDTH, 30);
+        panel.Set(PropertyType.PR_HEIGHT, 30);
+        var entry = vm.Scene.Create("entry", SceneObjectKind.Cinema, panel.Name);
+        entry.Set(PropertyType.PR_LEFT, 10);
+        entry.Set(PropertyType.PR_ONLBTNUP, "pick.lsb");
+        var document = CinemaFixture.Document(new CinemaFixture.Track(CinemaFixture.Box()));
+        files.WriteAllBytes("mem:entry.lcm", document.OriginalBytes.Span);
+        vm.SetProperty(entry.Name, PropertyType.PR_SOURCE, "mem:entry.lcm");
+        var presenter = new ScenePresenter(vm, media, new VmTextMeasurer(fonts, media), fonts);
+        presenter.Build();
+        Assert.Same(entry, presenter.HitTest(new(36, 8), 1)?.Owner);
+        Assert.Null(presenter.HitTest(new(52, 8), 1));
+        entry.Set(PropertyType.PR_IGNOREMOUSE, 1);
+        Assert.Null(presenter.HitTest(new(36, 8), 1));
+    }
+
+    [Fact]
     public void HiddenCinemaUsesTransformsUnclampedAdditiveTextAndDoubleBufferWipes()
     {
         RequireGpu();

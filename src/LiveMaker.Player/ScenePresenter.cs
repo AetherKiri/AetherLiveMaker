@@ -270,7 +270,9 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                         DrawPreviewMenu(obj, source, items, position, clip, Intersect(hitClip, bounds), Add, updateHits);
                         break;
                 }
-                if (obj.Kind == SceneObjectKind.Button && !controlMotion || obj.Kind is SceneObjectKind.Box or SceneObjectKind.Image or SceneObjectKind.Tile or SceneObjectKind.Fire or SceneObjectKind.Particle && HasMouseEvents(obj)) Hit(bounds);
+                if (obj.Kind == SceneObjectKind.Button && !controlMotion ||
+                    obj.Kind is SceneObjectKind.Box or SceneObjectKind.Image or SceneObjectKind.Tile or SceneObjectKind.Fire or SceneObjectKind.Particle or SceneObjectKind.Cinema && HasMouseEvents(obj))
+                    Hit(bounds);
                 var childBounds = bounds;
                 if (obj.Kind is SceneObjectKind.Button or SceneObjectKind.Image or SceneObjectKind.Caption)
                 {

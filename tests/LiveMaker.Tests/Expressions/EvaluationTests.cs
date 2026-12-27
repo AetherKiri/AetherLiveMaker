@@ -105,6 +105,28 @@ public sealed class EvaluationTests
         Assert.Equal(runtime.Evaluator.Evaluate(source), runtime.Evaluator.Evaluate(compiled));
     }
     [Fact]
+    public void OneDimensionalListOperationsPreserveExistingTablesOnReentry()
+    {
+        var runtime = new ExpressionRuntime();
+        var table = runtime.Variables.Declare("table", OperandType.Integer, VariableScope.Global, () => 0);
+        var row = runtime.Variables.Declare("row", OperandType.Integer, VariableScope.Global, () => 0);
+        row.Replace([10, 20, 30]);
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            runtime.Evaluator.Evaluate("AddArray(table, row)");
+            runtime.Evaluator.Evaluate("InsertArray(table, 1, row)");
+            runtime.Evaluator.Evaluate("DeleteArray(table, 0, 1)");
+            runtime.Evaluator.Evaluate("SetArray(table, 2, 3)");
+            Assert.Equal(10, table.Get(0).AsInt());
+            Assert.Equal(30, runtime.Evaluator.Evaluate("table[1,2]").AsInt());
+        }
+        Assert.Equal(3, runtime.Evaluator.Evaluate("AddArray(row, table)").AsInt());
+        Assert.Equal(3, runtime.Evaluator.Evaluate("InsertArray(row, 0, table)").AsInt());
+        Assert.Equal(6, runtime.Evaluator.Evaluate("DeleteArray(table, 0, 1)").AsInt());
+        Assert.Equal([2, 3], table.Dimensions);
+    }
+
+    [Fact]
     public void DestinationTypeAndArrayElementReferencesSurviveThreeAddressEvaluation()
     {
         var runtime = new ExpressionRuntime();

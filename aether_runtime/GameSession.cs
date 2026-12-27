@@ -114,6 +114,9 @@ internal sealed class GameSession : IDisposable
         pointer = new(-1, -1);
         held.Clear();
         input.Suspend();
+        // Games can update their persistent slot index after the GameSave
+        // instruction. A mobile process may be evicted without a later Close.
+        Vm.SaveStatus();
     }
 
     public void Tick(uint deltaMs)
