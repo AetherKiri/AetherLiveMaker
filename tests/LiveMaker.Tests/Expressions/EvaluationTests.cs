@@ -111,6 +111,8 @@ public sealed class EvaluationTests
         runtime.Variables.Declare("n", OperandType.Integer, VariableScope.Global, () => 50);
         runtime.Variables.Declare("s", OperandType.String, VariableScope.Global, () => "100");
         Assert.Equal(150, runtime.Evaluator.Evaluate("n = n + s").AsInt());
+        Assert.Equal(250, runtime.Evaluator.Evaluate("s + n").AsInt());
+        Assert.Equal("100150", ExpressionEvaluator.Calculate(OperatorType.Plus, ["100", 150], OperandType.String).AsString());
         Assert.Equal("100150", runtime.Evaluator.Evaluate("s = s ++ n").AsString());
         runtime.Evaluator.Evaluate("SetArray(n, 2, 3)");
         runtime.Evaluator.Evaluate("n[1,2] = 7");

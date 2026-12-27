@@ -20,6 +20,13 @@ public sealed partial class LmVm
     {
         var nameExpression = command.Components.FirstOrDefault(c => c.Property == PropertyType.PR_NAME)?.Expression;
         var name = nameExpression is null || nameExpression.Operations.Count == 0 ? "" : Expressions.Evaluator.Evaluate(nameExpression).AsString();
+        // One-shot sounds can omit PR_NAME. Give each voice its own identity
+        // until PR_AUTOSCRAP removes it, even when the same cue overlaps.
+        if (name.Length == 0 && kind == SceneObjectKind.Sound)
+        {
+            long id = Scene.NextOrder;
+            do { name = "\x03sound:" + (id++).ToString(System.Globalization.CultureInfo.InvariantCulture); } while (Scene.Find(name) is not null);
+        }
         if (name.Length == 0) { ReportUnimplemented("object", "unnamed:" + kind); return; }
         var item = Scene.Create(name, kind);
         item.Origin = Location;

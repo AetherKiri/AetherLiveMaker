@@ -155,19 +155,26 @@ public sealed partial class LmVm
     }
     private void ResetProgramCounter(LabelReference target, bool allClear)
     {
-        // Events interrupt the regular execution stack; reset that suspended continuation.
-        var firstEvent = frames.FindIndex(f => f.IsEvent);
-        var regularEnd = firstEvent < 0 ? frames.Count : firstEvent;
-        var index = allClear ? 0 : Math.Max(0, regularEnd - 1);
         var (path, script, pc) = Target(target.Page.Text, target.Label);
-        for (var i = regularEnd - 1; i >= index; i--) if (i > 0) Expressions.Variables.ReturnFrom(i);
-        if (index < frames.Count)
+        // PCReset transfers control immediately (LiveNovel sequence.html).
+        // AllClear drops the interrupted stack as well as the event that
+        // issued the reset. Resuming that handler can strand the new page
+        // behind an unconditional Wait. Keep components, globals and status.
+        if (allClear)
         {
-            frames[index].Path = path; frames[index].Script = script; frames[index].Pc = pc; frames[index].Wait = null; frames[index].Branches.Clear();
-            if (allClear && regularEnd > 1)
-                for (var i = 1; i < regularEnd; i++) { Expressions.Variables.RemoveFrameDepth(1); frames.RemoveAt(1); }
+            for (int depth = StackDepth; depth >= 0; depth--) Expressions.Variables.ReturnFrom(depth);
+            frames.Clear();
+            events.Clear();
+            activeEvents.Clear();
+            frames.Add(new(path, script, pc, [], "", "", null, false));
+            Expressions.Variables.Depth = 0;
+            return;
         }
-        else Push(path, (uint)pc, [], "", "", null);
+        // Without AllClear the calling pages remain on the stack.
+        Expressions.Variables.ReturnFrom(StackDepth);
+        var current = Current!;
+        current.Path = path; current.Script = script; current.Pc = pc;
+        current.Wait = null; current.Branches.Clear();
     }
     private void BeginFlip(Frame frame, LsbCommand command)
     {

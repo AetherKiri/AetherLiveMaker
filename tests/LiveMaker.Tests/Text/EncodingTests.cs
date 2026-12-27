@@ -31,6 +31,14 @@ public sealed class EncodingTests
     }
 
     [Fact]
+    public void Cp932TablesAcceptAlternateSpellingsButRejectInvalidBytes()
+    {
+        var encoding = new LmEncoding();
+        Assert.Equal("a\t賴\r\n", encoding.DecodeText([97, 9, 0xee, 0x92, 13, 10]));
+        Assert.Throws<DecoderFallbackException>(() => encoding.DecodeText([97, 9, 0xee]));
+    }
+
+    [Fact]
     public void XmlUsesItsDeclarationIndependentlyOfGameEncoding()
     {
         var bytes = new LmEncoding().Encode("<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><menu>日本語</menu>");

@@ -13,6 +13,51 @@ namespace LiveMaker.Tests.Vm;
 
 public sealed class TraceAcceptanceTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PcResetTransfersExecutionWithoutResumingTheRestOfTheEvent(bool allClear)
+    {
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Variable("root", OperandType.Integer, VariableScope.AutoDestroy, "1"),
+            Variable("ran", OperandType.Integer, VariableScope.Global, "0"), Wait("TRUE", 0)));
+        scripts.Add("handler.lsb", Script(Variable("temporary", OperandType.Integer, VariableScope.Local, "2"),
+            Command(CommandType.PCReset, ("Page", new LabelReference(Str("next.lsb"), 0)), ("AllClear", (byte)(allClear ? 1 : 0))),
+            Wait("TRUE", 0)));
+        scripts.Add("next.lsb", Script(Calc("ran = ran + 1")));
+        using var vm = new LmVm(scripts);
+        vm.Start("main.lsb"); vm.Update(0);
+        var image = vm.Scene.Create("image", SceneObjectKind.Image);
+        image.Set(PropertyType.PR_ONLBTNUP, "handler.lsb");
+        vm.QueueObjectEvent(image, PropertyType.PR_ONLBTNUP);
+        vm.Update(1); vm.Update(2);
+        Assert.Empty(vm.Diagnostics.Errors);
+        Assert.Equal(1, vm.Expressions.Resolve("ran")!.Value.AsInt());
+        Assert.Equal(allClear, vm.Expressions.Resolve("root") is null);
+        Assert.DoesNotContain(vm.Expressions.Variables.Entries, entry => entry.Name == "temporary");
+        Assert.Same(image, vm.Scene.Find("image"));
+        Assert.Equal(allClear ? VmState.Completed : VmState.Waiting, vm.State);
+    }
+
+    [Fact]
+    public void OverlappingNamelessSoundsAreIndependentAndAutoscrap()
+    {
+        byte[] data = new byte[58]; "OggS"u8.CopyTo(data); BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(6), 4800);
+        data[26] = 1; data[27] = 30; "\x01vorbis"u8.CopyTo(data.AsSpan(28)); BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(40), 48000);
+        using var files = GameFileSystem.Open(TestResources.FixturePath("render")); files.WriteAllBytes("mem:s.ogg", data);
+        var sound = Command(CommandType.Sound);
+        sound.Components.Add(new(PropertyType.PR_SOURCE, ExpressionParser.Parse("\"mem:s.ogg\"")));
+        sound.Components.Add(new(PropertyType.PR_AUTOSCRAP, ExpressionParser.Parse("TRUE")));
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(sound, sound, Wait("TRUE", 1000)));
+        using var vm = new LmVm(scripts) { Files = files };
+        vm.Start("main.lsb"); vm.Update(0);
+        Assert.Equal(2, vm.Scene.Objects.Count);
+        Assert.Empty(vm.Diagnostics.Unimplemented);
+        vm.Update(200);
+        Assert.Empty(vm.Scene.Objects);
+    }
+
     [Fact]
     public void PreLocalizationCheckpointResumesWithoutConsumedControlField()
     {

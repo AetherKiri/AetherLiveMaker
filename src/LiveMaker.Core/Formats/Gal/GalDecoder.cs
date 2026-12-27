@@ -298,7 +298,18 @@ public static partial class GalDecoder
         int bw = doc.BlockWidth, bh = doc.BlockHeight;
         if (bw <= 0 || bh <= 0 || doc.Compression == 2)
         {
-            if (packed.Length != size) throw new InvalidDataException($"GAL plane has {packed.Length} bytes, expected {size}.");
+            // GaleX indexed layers can store each 1/4-bit scanline on a
+            // DWORD boundary. Normalize before decoding or referencing it
+            // from another frame. Also accept the compact representation.
+            int aligned = (stride + 3) & ~3;
+            if (bpp < 8 && stride != aligned && packed.Length == (long)aligned * f.Height)
+            {
+                byte[] compact = new byte[size];
+                for (int y = 0; y < f.Height; y++)
+                    packed.AsSpan(y * aligned, stride).CopyTo(compact.AsSpan(y * stride));
+                return compact;
+            }
+            if (packed.Length != size) throw new InvalidDataException($"GAL {f.Width}x{f.Height} {bpp}-bit plane has {packed.Length} bytes, expected {size}.");
             return packed;
         }
         int columns = (f.Width + bw - 1) / bw, rows = (f.Height + bh - 1) / bh;

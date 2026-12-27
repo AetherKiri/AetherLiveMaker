@@ -59,6 +59,22 @@ public sealed class GalStructureTests
     }
 
     [Fact]
+    public void IndexedGaleXRowsAcceptCompactAndDwordAlignedPlanes()
+    {
+        const string xml = """
+            <Frames Width="2" Height="2" Bpp="4" Count="1" CompType="0">
+            <Frame><Layers Count="1"><RGB>000000 ff0000</RGB><Layer Visible="1"/></Layers></Frame>
+            </Frames>
+            """;
+        var compact = GalDecoder.Decode(Xml(xml, [0x10, 0x01], [])).Frames[0].Composite;
+        var aligned = GalDecoder.Decode(Xml(xml, [0x10, 0xff, 0xff, 0xff, 0x01, 0xff, 0xff, 0xff], [])).Frames[0].Composite;
+        Assert.Equal(compact.Pixels, aligned.Pixels);
+        Assert.Equal(255, aligned.Pixels[2]);
+        Assert.Equal(0, aligned.Pixels[10]);
+        Assert.Throws<InvalidDataException>(() => GalDecoder.Decode(Xml(xml, [0x10, 0xff, 0xff, 0xff, 0x01], [])));
+    }
+
+    [Fact]
     public void CrossFrameAndSameLayerBlockReferencesCopyEveryRow()
     {
         const string xml = """

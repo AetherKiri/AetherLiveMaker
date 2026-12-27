@@ -89,7 +89,9 @@ public sealed class ExpressionEvaluator(IExpressionContext context)
     private static LmValue Calculate(OperatorType op, LmValue a, LmValue b, OperandType? destination, Func<string, string, string>? concatenate)
     {
         if (op is OperatorType.None or OperatorType.Assign) return a;
-        if (op == OperatorType.Concat || op == OperatorType.Plus && (destination ?? a.Type) == OperandType.String)
+        // LiveNovel calc.html: ++ always concatenates. A + result in an untyped
+        // temporary is numeric even when the left operand came from DBGetStr.
+        if (op == OperatorType.Concat || op == OperatorType.Plus && destination == OperandType.String)
             return concatenate?.Invoke(a.AsString(), b.AsString()) ?? a.AsString() + b.AsString();
         if (op is OperatorType.Equal or OperatorType.NotEqual or OperatorType.Greater or OperatorType.Less or OperatorType.GreaterOrEqual or OperatorType.LessOrEqual)
         {
