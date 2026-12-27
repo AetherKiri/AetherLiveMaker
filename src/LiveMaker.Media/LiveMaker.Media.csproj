@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LiveMaker.Tests" />
     <InternalsVisibleTo Include="LiveMaker.Player" />
+    <InternalsVisibleTo Include="aether_livemaker" />
     <InternalsVisibleTo Include="LiveMaker.SnapshotProbe" />
     <PackageReference Include="FFmpeg.AutoGen" />
     <PackageReference Include="FontStashSharp.PlatformAgnostic" />

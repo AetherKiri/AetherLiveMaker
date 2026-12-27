@@ -6,6 +6,9 @@ namespace LiveMaker.Media.Video;
 /// <summary>Single-stream packet/decoder pump, owned by a single worker. Drains delayed frames at demux EOF.</summary>
 internal sealed unsafe class FfmpegDecoder : IDisposable
 {
+    // FFmpeg.AutoGen recognizes macOS but returns the Linux errno for
+    // iOS. Both Apple SDKs define EAGAIN as 35 in sys/errno.h.
+    private static readonly int Again = OperatingSystem.IsIOS() ? -35 : -ffmpeg.EAGAIN;
     private readonly FfmpegInput input;
     private readonly AVStream* stream;
     private AVCodecContext* codec;
@@ -68,7 +71,7 @@ internal sealed unsafe class FfmpegDecoder : IDisposable
                 FramesRead++; seekPrerollPackets = 0; return HasFrame = true;
             }
             if (ret == ffmpeg.AVERROR_EOF) return HasFrame = false;
-            if (ret != -ffmpeg.EAGAIN || draining) Check(ret, "receive frame");
+            if (ret != Again || draining) Check(ret, "receive frame");
             while (true)
             {
                 ret = ffmpeg.av_read_frame(input.Format, packet);

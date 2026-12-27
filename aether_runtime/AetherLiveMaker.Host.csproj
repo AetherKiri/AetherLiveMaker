@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>aether_livemaker</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeLib>Shared</NativeLib>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+    <PlayerDir>../src/LiveMaker.Player</PlayerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(AetherFont)" LogicalName="AetherCJK.otf" Condition="'$(AetherFont)' != ''" />
+    <ProjectReference Include="../src/LiveMaker.Core/LiveMaker.Core.csproj" />
+    <ProjectReference Include="../src/LiveMaker.Media/LiveMaker.Media.csproj" />
+    <Compile Include="$(PlayerDir)/ScenePresenter*.cs" />
+    <Compile Include="$(PlayerDir)/Input/SceneInput*.cs" />
+    <Compile Include="$(PlayerDir)/Input/PlayerInput.cs" />
+    <Compile Include="$(PlayerDir)/Presentation/PresentationList.cs" />
+    <Compile Include="$(PlayerDir)/Presentation/SceneResources.Shared.cs" />
+    <Compile Include="$(PlayerDir)/Presentation/TextPainter.cs" />
+  </ItemGroup>
+  <Target Name="SetAndroidTarget" AfterTargets="SetupOSSpecificProps" Condition="'$(AetherAndroidTargetTriple)' != ''">
+    <ItemGroup>
+      <LinkerArg Remove="@(LinkerArg)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('--target='))" />
+      <LinkerArg Include="--target=$(AetherAndroidTargetTriple)" />
+    </ItemGroup>
+  </Target>
+</Project>

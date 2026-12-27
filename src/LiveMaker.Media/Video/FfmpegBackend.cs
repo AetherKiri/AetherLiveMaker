@@ -35,6 +35,14 @@ public sealed class FfmpegBackend
         if (LastError is not null) Diagnostic?.Invoke(LastError);
     }
 
+    // Embedded hosts supply the symbols from their own linked FFmpeg build.
+    internal FfmpegBackend(IFunctionResolver resolver, Action<string>? diagnostic)
+    {
+        Diagnostic = diagnostic;
+        DynamicallyLoadedBindings.FunctionResolver = resolver;
+        Available = true;
+    }
+
     private static string DefaultDirectory()
     {
         var bundled = Path.Combine(AppContext.BaseDirectory, "media");
