@@ -5,7 +5,7 @@ public static class GamePath
 {
     public static string Normalize(string path) => LogicalSpelling(NormalizeSegments(path));
 
-    internal static string LogicalSpelling(string path) => OperatingSystem.IsMacOS() ? path.Normalize() : path;
+    internal static string LogicalSpelling(string path) => OperatingSystem.IsWindows() ? path : path.Normalize();
 
     private static string NormalizeSegments(string path)
     {

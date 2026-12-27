@@ -9,12 +9,15 @@ namespace LiveMaker.Player.Presentation;
 internal static class TextPainter
 {
     internal static void Draw(TextItem item, Viewport viewport, FontProvider fonts, IFontStashRenderer renderer,
-        Action<RgbaImage, RectF, TextColor> drawImage, Action<RectF, TextColor> fill)
+        Action<RgbaImage, RectF, TextColor> drawImage, Action<RectF, TextColor> fill, string? kanaFallback = null)
     {
         if (Math.Abs(item.Layout.OutputScale - viewport.Scale) > .001f)
             throw new InvalidOperationException("Re-layout text at the current output scale before rendering.");
-        foreach (var e in item.Layout.Elements)
+        var elements = item.Layout.Elements;
+        bool Kana(int i) => (uint)i < elements.Count && elements[i].Text is [>= '\u3041' and <= '\u30ff'];
+        for (int i = 0; i < elements.Count; i++)
         {
+            var e = elements[i];
             float opacity = item.Opacities is { } opacities && e.RevealIndex < opacities.Count ? opacities[e.RevealIndex] : TextLayoutResult.RevealOpacity(e.RevealIndex, item.RevealProgress);
             if (opacity <= 0) continue;
             Vector2 position = viewport.ToOutput(item.Position + e.Position);
@@ -27,6 +30,11 @@ internal static class TextPainter
                 continue;
             }
             var style = e.Style!;
+            // Some wildcard translation faces repurpose hiragana for Han
+            // characters. Preserve Japanese kana runs in untranslated controls
+            // without changing script strings, message glyphs or hit geometry.
+            if (kanaFallback is not null && !item.FromMessage && Kana(i) && (Kana(i - 1) || Kana(i + 1)))
+                style = style with { FontFamily = kanaFallback };
             if (e.Fragment.Link is { Length: > 0 } link)
             {
                 var overrideColor = link == item.HoverLink ? item.HoverLinkColor ?? item.LinkColor : item.LinkColor;

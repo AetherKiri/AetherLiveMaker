@@ -27,6 +27,7 @@ internal sealed partial class SoftwareRenderer : IFontStashRenderer, ITexture2DM
     private int atlasBytes;
     private readonly record struct State(int Left, int Top, int Right, int Bottom, Matrix3x2 Transform,
         int Alpha, int Brightness, bool Additive);
+    public string? KanaFallback { get; init; }
     public ScenePresenter? Presenter { get; set; }
     public RgbaImage Frame => frame;
     public ulong Sequence { get; private set; }
@@ -120,7 +121,9 @@ internal sealed partial class SoftwareRenderer : IFontStashRenderer, ITexture2DM
                 case SpriteItem sprite:
                     Blit(sprite.Image, sprite.Destination, sprite.Source, TextColor.White, sprite.Rotation, sprite.RotationOrigin);
                     break;
-                case TextItem text: TextPainter.Draw(text, viewport, fonts, this, DrawImage, Fill); break;
+                case TextItem text:
+                    TextPainter.Draw(text, viewport, fonts, this, DrawImage, Fill, KanaFallback);
+                    break;
                 case TileRunItem run when run.Step.X > 0 && run.Step.Y > 0:
                     int count = 0;
                     for (float y = run.First.Y; y < run.End.Y && count < 100000; y += run.Step.Y)

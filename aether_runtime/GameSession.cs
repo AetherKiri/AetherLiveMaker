@@ -56,11 +56,15 @@ internal sealed class GameSession : IDisposable
                 catalog.AddMemory(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
             }
             if (!catalog.Faces.Any()) catalog = SystemFontCatalog.ScanSystem(Path.Combine(writable, "font-cache.json"));
-            var fonts = Own(new FontProvider(catalog, catalog.Faces.Select(f => f.Face.Names[0]).Take(4)));
+            var bundled = catalog.Faces.FirstOrDefault(f => f.Path.Length == 0)?.Face.Names.FirstOrDefault();
+            var fonts = Own(new FontProvider(catalog, bundled is null ? null : [bundled]));
             fonts.LoadPixelFonts(files, encoding.GameEncoding, warn);
             media = new(files, encoding.GameEncoding) { ReuseReadOnlyArchiveStills = true };
             var measurer = new VmTextMeasurer(fonts, media, local);
-            renderer = new(fonts, project?.Width ?? 800, project?.Height ?? 600);
+            renderer = new(fonts, project?.Width ?? 800, project?.Height ?? 600)
+            {
+                KanaFallback = local is null ? null : bundled
+            };
             audio = Own(new MixerAudioHost(new AudioMixer(), virtualClock: virtualAudio, external: backend));
             var video = Own(new FfmpegVideoHost(backend, audio));
             Vm = Own(new LmVm(scripts, new VmOptions { CalendarClock = TimeProvider.System }, encoding,

@@ -324,9 +324,9 @@ public sealed partial class GameFileSystem : IDisposable
     {
         if (!Directory.Exists(directory)) return null;
         string? match = null;
-        // A macOS volume may return decomposed names even when the game requested composed kana.
-        // The managed search pattern compares UTF-16 before we can normalize the directory entry.
-        bool normalize = OperatingSystem.IsMacOS() && !Ascii.IsValid(segment);
+        // Files copied from an Apple volume retain decomposed spelling on
+        // Android and Linux. Match normalized names, then open the actual path.
+        bool normalize = !OperatingSystem.IsWindows() && !Ascii.IsValid(segment);
         if (normalize) segment = segment.Normalize();
         var pattern = normalize ? "*" : segment;
         foreach (var path in Directory.EnumerateFileSystemEntries(directory, pattern, MatchOptions))

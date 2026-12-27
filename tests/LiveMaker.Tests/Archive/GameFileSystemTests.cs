@@ -7,9 +7,9 @@ namespace LiveMaker.Tests.Archive;
 public sealed class GameFileSystemTests
 {
     [Fact]
-    public void MacTranslationOverridesResolveDecomposedKana()
+    public void TranslationOverridesResolveDecomposedKanaOnUnix()
     {
-        if (!OperatingSystem.IsMacOS()) Assert.Skip("macOS disk spelling");
+        if (OperatingSystem.IsWindows()) Assert.Skip("Unix disk spelling");
         using var directory = new ArchiveTemporaryDirectory();
         using var files = GameFileSystem.Open(directory.Path, language: "zh-Hans");
         var folder = Directory.CreateDirectory(Path.Combine(files.TranslationFilesDirectory!, "ク\u3099ラフィック"));
