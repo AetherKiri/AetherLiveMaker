@@ -17,6 +17,26 @@ public sealed class ControlIntegrationTests
 {
     private static string Evidence => Environment.GetEnvironmentVariable("LM_EVIDENCE_DIR") ?? TestArtifacts.DirectoryFor("controls");
     [Fact]
+    public void MirroredImageKeepsChildHitRegionsInsideTheAnchoredEdge()
+    {
+        Directory.CreateDirectory(Evidence);
+        using var files = GameFileSystem.Open(Evidence);
+        using var fonts = new FontProvider(new SystemFontCatalog());
+        var media = new GameMediaCache(files, LmEncoding.Cp932);
+        using var vm = new LmVm(new MemoryScriptSource()) { Files = files };
+        var image = vm.Scene.Create("image", SceneObjectKind.Image);
+        image.Set(PropertyType.PR_WIDTH, 40); image.Set(PropertyType.PR_HEIGHT, 20);
+        image.Set(PropertyType.PR_LEFT, 100); image.Set(PropertyType.PR_FLIPH, true);
+        var label = vm.Scene.Create("label", SceneObjectKind.Box, image.Name);
+        label.Set(PropertyType.PR_LEFT, 10); label.Set(PropertyType.PR_WIDTH, 20);
+        label.Set(PropertyType.PR_HEIGHT, 10); label.Set(PropertyType.PR_ONLBTNDOWN, "pick.lsb");
+        var presenter = new ScenePresenter(vm, media, new VmTextMeasurer(fonts, media), fonts);
+        presenter.Build();
+        Assert.Same(label, presenter.HitTest(new(72, 4))?.Owner);
+        Assert.Null(presenter.HitTest(new(112, 4)));
+    }
+
+    [Fact]
     public void SiblingNameTieBreakIsSharedByDrawingAndMouseHits()
     {
         Directory.CreateDirectory(Evidence);

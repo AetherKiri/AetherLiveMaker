@@ -112,7 +112,8 @@ public sealed partial class ScenePresenter
                 var style = words.Style;
                 if (!cinemaText.TryGetValue((style, text.OutputScale), out var layout))
                 {
-                    var font = new TextStyle { FontFamily = style.FontName.Length == 0 ? "MS Gothic" : style.FontName, Size = Math.Max(1, Math.Abs(style.FontSize)),
+                    var family = style.FontName.Length == 0 ? "MS Gothic" : style.FontName;
+                    var font = new TextStyle { FontFamily = family, ScriptFont = family, Size = Math.Max(1, Math.Abs(style.FontSize)),
                         Color = VmTextMeasurer.Color(style.Color), Bold = (style.FontStyle & 1) != 0, Italic = (style.FontStyle & 2) != 0,
                         Underline = (style.FontStyle & 4) != 0, Strikeout = (style.FontStyle & 8) != 0 };
                     layout = new TextLayout(fonts).Layout([new TextRun(style.Text, font)], new(Math.Max(1, cinema.Timeline.Document.Width), OutputScale: text.OutputScale) { Wrap = false });

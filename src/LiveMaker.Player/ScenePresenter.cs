@@ -93,7 +93,17 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                 var zoom = new Vector2((float)obj.Get(PropertyType.PR_FLOATZOOMX).AsFloat(), (float)obj.Get(PropertyType.PR_FLOATZOOMY).AsFloat());
                 var local = new Vector2(N(PropertyType.PR_LEFT), N(PropertyType.PR_TOP));
                 var plus = new Vector2(N(PropertyType.PR_PLUSX), N(PropertyType.PR_PLUSY));
-                var position = origin + plus + (obj.Get(PropertyType.PR_POSZOOMED).AsBool() ? local * zoom : local) - new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom;
+                var pivot = new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY));
+                // Image flips mirror the authored pivot too. A right-anchored
+                // image and its children extend left of PR_LEFT. Button state
+                // textures instead flip inside the control's fixed bounds.
+                if (obj.Kind == SceneObjectKind.Image && obj.Cinema is null)
+                {
+                    if (N(PropertyType.PR_FLIPH) != 0) pivot.X = N(PropertyType.PR_WIDTH) - pivot.X;
+                    if (N(PropertyType.PR_FLIPV) != 0) pivot.Y = N(PropertyType.PR_HEIGHT) - pivot.Y;
+                }
+                pivot *= zoom;
+                var position = origin + plus + (obj.Get(PropertyType.PR_POSZOOMED).AsBool() ? local * zoom : local) - pivot;
                 if (updateHits) inputOrigins[obj] = position;
                 var clip = inheritedClip;
                 if (N(PropertyType.PR_CLIPWIDTH) > 0 && N(PropertyType.PR_CLIPHEIGHT) > 0)
@@ -127,7 +137,7 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                     var rect = destination ?? new(position.X, position.Y, (width > 0 ? width : image.Width) * zoom.X, (height > 0 ? height : image.Height) * zoom.Y);
                     if (destination is null) bounds = rect;
                     var sourceRect = new RectF(0, 0, N(PropertyType.PR_FLIPH) != 0 ? -image.Width : image.Width, N(PropertyType.PR_FLIPV) != 0 ? -image.Height : image.Height);
-                    Add(new SpriteItem(image, rect, sourceRect) { Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom });
+                    Add(new SpriteItem(image, rect, sourceRect) { Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = pivot });
                 }
                 void Hit(RectF rect, int index = -1, TextLayoutResult? layout = null, Vector2 textOrigin = default)
                 {
@@ -135,7 +145,7 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                     {
                         Mask = obj.Get(PropertyType.PR_CAPTUREMASK).AsBool() ? hitImage : null, MaskLevel = Math.Clamp(N(PropertyType.PR_CAPMASKLEVEL), 1, 255),
                         FlipX = N(PropertyType.PR_FLIPH) != 0, FlipY = N(PropertyType.PR_FLIPV) != 0,
-                        Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom
+                        Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = pivot
                     });
                 }
                 string source = obj.Get(PropertyType.PR_SOURCE).AsString();
@@ -196,7 +206,7 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                             bounds = new(position.X, position.Y, (width > 0 ? width : movie.Width) * zoom.X, (height > 0 ? height : movie.Height) * zoom.Y);
                             if (obj.Get(PropertyType.PR_OVERLAY).AsBool()) overlays.Add(new SpriteItem(movie, bounds) { TextureRevision = revision });
                             else Add(new SpriteItem(movie, bounds, new(0, 0, N(PropertyType.PR_FLIPH) != 0 ? -movie.Width : movie.Width, N(PropertyType.PR_FLIPV) != 0 ? -movie.Height : movie.Height))
-                                { TextureRevision = revision, Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom });
+                                { TextureRevision = revision, Rotation = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat(), RotationOrigin = pivot });
                         }
                         if (HasMouseEvents(obj)) Hit(bounds);
                         break;
@@ -229,7 +239,7 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                         var captionText = text.Layout(obj);
                         var captionTransform = Matrix3x2.CreateScale(zoom)
                             * Matrix3x2.CreateRotation((float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat())
-                            * Matrix3x2.CreateTranslation(position + new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom);
+                            * Matrix3x2.CreateTranslation(position + pivot);
                         captionTransform = Matrix3x2.CreateTranslation(-N(PropertyType.PR_OFFSETX), -N(PropertyType.PR_OFFSETY)) * captionTransform;
                         Add(new TextItem(captionText, Vector2.Zero) { Transform = captionTransform });
                         bounds = new(position.X, position.Y, width * zoom.X, height * zoom.Y); Hit(bounds);
@@ -265,10 +275,16 @@ public sealed partial class ScenePresenter(LmVm vm, GameMediaCache media, VmText
                 if (obj.Kind is SceneObjectKind.Button or SceneObjectKind.Image or SceneObjectKind.Caption)
                 {
                     float radians = (float)obj.Get(PropertyType.PR_FLOATANGLE).AsFloat();
-                    if (radians != 0) childBounds = RotatedBounds(bounds, radians, position + new Vector2(N(PropertyType.PR_OFFSETX), N(PropertyType.PR_OFFSETY)) * zoom);
+                    if (radians != 0) childBounds = RotatedBounds(bounds, radians, position + pivot);
                 }
                 // Native VMT+70 gates both traversals. PR_CLIP* narrows the paint scissor only.
-                Visit(obj.Name, position, Intersect(clip, childBounds), Intersect(hitClip, childBounds));
+                // An unsized container groups child coordinates and priority.
+                // Only an authored extent (including an explicit zero) clips it.
+                if (obj.Kind == SceneObjectKind.Box && !obj.Properties.ContainsKey(PropertyType.PR_WIDTH)
+                    && !obj.Properties.ContainsKey(PropertyType.PR_HEIGHT) && obj.Cinema is null)
+                    Visit(obj.Name, position, clip, hitClip);
+                else
+                    Visit(obj.Name, position, Intersect(clip, childBounds), Intersect(hitClip, childBounds));
             }
         }
     }
