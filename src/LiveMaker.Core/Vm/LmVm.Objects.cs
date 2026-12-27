@@ -36,6 +36,8 @@ public sealed partial class LmVm
             if (parameter.Property == PropertyType.PR_NAME || parameter.Expression.Operations.Count == 0) continue;
             if (kind == SceneObjectKind.Particle && IsEmissionExpression(parameter.Property))
             { item.Visual!.Expressions[parameter.Property] = parameter.Expression; continue; }
+            if (kind == SceneObjectKind.Image && parameter.Property == PropertyType.PR_DELAY && item.Visual?.Image is not null)
+            { item.Visual.Expressions[parameter.Property] = parameter.Expression; continue; }
             SetProperty(name, parameter.Property, Expressions.Evaluator.Evaluate(parameter.Expression));
         }
         if (item.Cinema is not null) UpdateCinema(item);
@@ -64,6 +66,8 @@ public sealed partial class LmVm
         if (!Enum.IsDefined(property)) { ReportUnimplemented("prop", ((int)property).ToString(System.Globalization.CultureInfo.InvariantCulture)); return 0; }
         var item = Scene.Find(name);
         if (item is null) return PreviewChildProperty(name, property);
+        if (property == PropertyType.PR_PLAYING && item.Visual?.Image is { } image)
+            return !image.Finished && !CinemaPaused(item);
         if (item.Visual is { } visual && item.Kind is SceneObjectKind.Particle or SceneObjectKind.Fire or SceneObjectKind.Wave)
         {
             if (property == PropertyType.PR_PLAYING) return !CinemaPaused(item);
@@ -187,6 +191,12 @@ public sealed partial class LmVm
     private void LoadObjectSource(SceneObject item, string source, bool restoredSource = false, string[]? previewNames = null)
     {
         StopCinemaSounds(item); item.Cinema = null;
+        if (item.Visual?.Image is not null)
+        {
+            item.Visual.Image = null;
+            item.Set(PropertyType.PR_INDEX, 0);
+            item.Set(PropertyType.PR_COUNT, 1);
+        }
         if (item.Kind == SceneObjectKind.PreviewMenu)
         {
             UnbindPreviewChildren(item); StopControlAnimations(item);
@@ -237,6 +247,7 @@ public sealed partial class LmVm
         if (bytes.AsSpan().StartsWith("Gale"u8))
         {
             var gal = GalDecoder.ReadMetadata(bytes, Expressions.Encoding.GameEncoding); size = (gal.Width, gal.Height, gal.Frames.Count);
+            controlFrameDurations[source] = gal.Frames.Select(f => Math.Max(1, f.DelayMilliseconds)).ToArray();
         }
         else if (item.Kind is SceneObjectKind.Image or SceneObjectKind.Tile or SceneObjectKind.Button or SceneObjectKind.Box or SceneObjectKind.CgCaption or SceneObjectKind.Particle or SceneObjectKind.MapImage)
         {
@@ -246,12 +257,18 @@ public sealed partial class LmVm
         if (version is { CompareContent: false } known) imageSizes[source] = (known, size);
         SetImageSize(item, size);
     }
-    private static void SetImageSize(SceneObject item, (int Width, int Height, int Count) size)
+    private void SetImageSize(SceneObject item, (int Width, int Height, int Count) size)
     {
         item.Set(PropertyType.PR_ORIGWIDTH, size.Width); item.Set(PropertyType.PR_ORIGHEIGHT, size.Height);
         if (item.Kind is not (SceneObjectKind.Tile or SceneObjectKind.Slider or SceneObjectKind.Scrollbar or SceneObjectKind.Gauge or SceneObjectKind.Particle))
         { item.Set(PropertyType.PR_WIDTH, size.Width); item.Set(PropertyType.PR_HEIGHT, size.Height); }
         item.Set(PropertyType.PR_COUNT, size.Count);
+        if (size.Count > 1 && item.Kind is SceneObjectKind.Image or SceneObjectKind.Tile or SceneObjectKind.Box)
+        {
+            InitializeVisual(item, animated: true);
+            item.Visual!.Image = new(VisualFrameDurations(item.Get(PropertyType.PR_SOURCE).AsString()));
+            item.Visual.LastUpdate = Now;
+        }
     }
     private void UpdateObjects()
     {

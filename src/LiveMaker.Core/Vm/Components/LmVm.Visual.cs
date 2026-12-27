@@ -6,9 +6,9 @@ namespace LiveMaker.Core.Vm;
 public sealed partial class LmVm
 {
     private static bool IsEmissionExpression(PropertyType p) => p is PropertyType.PR_DELAY or PropertyType.PR_APPEARX or PropertyType.PR_APPEARY;
-    private void InitializeVisual(SceneObject item)
+    private void InitializeVisual(SceneObject item, bool animated = false)
     {
-        if (item.Visual is not null || item.Kind is not (SceneObjectKind.Particle or SceneObjectKind.Fire or SceneObjectKind.Wave or SceneObjectKind.MapImage)
+        if (item.Visual is not null || !animated && item.Kind is not (SceneObjectKind.Particle or SceneObjectKind.Fire or SceneObjectKind.Wave or SceneObjectKind.MapImage)
             && item.Get(PropertyType.PR_BLURSPAN).AsInt() <= 0) return;
         var visual = item.Visual = new(Expressions.Functions.RandomState ^ unchecked((uint)item.Order * 2654435761U), Now);
         if (item.Kind == SceneObjectKind.Particle) visual.Particles = new(visual.Seed);
@@ -20,6 +20,12 @@ public sealed partial class LmVm
         if (item.Kind == SceneObjectKind.MapImage && property == PropertyType.PR_MAPSOURCE) LoadImageMap(item);
         if (item.Visual is not { } visual) return;
         if (IsEmissionExpression(property)) visual.Expressions.Remove(property);
+        if (visual.Image is { } image && property == PropertyType.PR_INDEX)
+        {
+            item.Set(property, Math.Clamp(value.AsInt(), 0, image.Durations.Length - 1));
+            image.FrameMs = 0; image.RepeatDelayMs = null; image.Finished = false;
+            visual.LastUpdate = Now;
+        }
         if (property == PropertyType.PR_SOURCE)
         { visual.ParticleMotionSource = null; if (visual.Particles is not null) { visual.Particles = new(visual.Seed); visual.ElapsedMs = 0; visual.Initialized = false; } }
         if (property is PropertyType.PR_PAUSED or PropertyType.PR_ANIPAUSED) visual.LastUpdate = Now;
@@ -37,6 +43,7 @@ public sealed partial class LmVm
             if (item.Kind == SceneObjectKind.Particle) v.ElapsedMs = Math.Max(0, item.Get(PropertyType.PR_INDEX).AsInt());
         }
         v.ElapsedMs += delta;
+        if (v.Image is { Finished: false } image && !AdvanceImage(item, v, image, delta)) return;
         int N(PropertyType p) => item.Get(p).AsInt();
         if (v.Particles is { } particles)
         {
@@ -70,6 +77,45 @@ public sealed partial class LmVm
             if (v.Trail.Count > 128) v.Trail.RemoveRange(0, v.Trail.Count - 128);
         }
     }
+    // LiveNovel graphic.html: GAL frames play automatically. DELAY is
+    // evaluated once at each wrap, after the last frame's own duration.
+    private bool AdvanceImage(SceneObject item, SceneVisual visual, GalAnimation image, long delta)
+    {
+        int index = Math.Clamp(item.Get(PropertyType.PR_INDEX).AsInt(), 0, image.Durations.Length - 1);
+        bool repeat = item.Kind == SceneObjectKind.Tile || item.Get(PropertyType.PR_REPEAT).AsBool();
+        visual.Expressions.TryGetValue(PropertyType.PR_DELAY, out var delay);
+        int fixedDelay = Math.Max(0, item.Get(PropertyType.PR_DELAY).AsInt());
+        if (repeat && delay is null) delta %= image.PeriodMs + fixedDelay;
+        image.FrameMs += delta;
+        int remaining = Options.InstructionsPerUpdate;
+        while (image.FrameMs >= image.Durations[index])
+        {
+            if (index + 1 < image.Durations.Length)
+            {
+                image.FrameMs -= image.Durations[index++];
+                continue;
+            }
+            if (!repeat)
+            {
+                image.Finished = true;
+                if (item.Get(PropertyType.PR_AUTOSCRAP).AsBool()) { Scene.Delete(item.Name); return false; }
+                QueueObjectEvent(item, PropertyType.PR_ONPLAYEND);
+                break;
+            }
+            // Bound expression evaluation after a long host stall. Keep the
+            // elapsed time so the following tick can finish catching up.
+            if (delay is not null && image.RepeatDelayMs is null && remaining-- <= 0) break;
+            image.RepeatDelayMs ??= delay is null ? fixedDelay : Math.Max(0, Expressions.Evaluator.Evaluate(delay).AsInt());
+            long duration = (long)image.Durations[index] + image.RepeatDelayMs.Value;
+            if (image.FrameMs < duration) break;
+            image.FrameMs -= duration;
+            image.RepeatDelayMs = null;
+            index = 0;
+        }
+        item.Set(PropertyType.PR_INDEX, index);
+        return true;
+    }
+
     private void LoadImageMap(SceneObject item)
     {
         string path = item.Get(PropertyType.PR_MAPSOURCE).AsString();

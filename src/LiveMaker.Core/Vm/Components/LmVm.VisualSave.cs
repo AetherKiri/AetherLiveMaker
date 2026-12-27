@@ -5,12 +5,20 @@ using System.Text;
 namespace LiveMaker.Core.Vm;
 
 internal sealed record SavedVisual(uint Seed, long ElapsedMs, SavedParticles? Particles, SavedFire? Fire,
-    Dictionary<PropertyType, byte[]> Expressions, VisualTrailSample[] Trail, bool Initialized = true);
+    Dictionary<PropertyType, byte[]> Expressions, VisualTrailSample[] Trail, bool Initialized = true)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SavedGalAnimation? Image { get; init; }
+}
+internal sealed record SavedGalAnimation(long FrameMs, int? RepeatDelayMs, bool Finished);
 
 public sealed partial class LmVm
 {
     private static SavedVisual? CaptureVisual(SceneVisual? v) => v is null ? null : new(v.Seed, v.ElapsedMs,
-        v.Particles?.Capture(), v.Fire?.Capture(), v.Expressions.ToDictionary(p => p.Key, p => ParserBytes(p.Value)), v.Trail.ToArray(), v.Initialized);
+        v.Particles?.Capture(), v.Fire?.Capture(), v.Expressions.ToDictionary(p => p.Key, p => ParserBytes(p.Value)), v.Trail.ToArray(), v.Initialized)
+    {
+        Image = v.Image is { } image ? new(image.FrameMs, image.RepeatDelayMs, image.Finished) : null
+    };
     private static byte[] ParserBytes(LiveParser parser)
     {
         using var stream = new MemoryStream(); using var writer = new LsbBinaryWriter(stream, true);
@@ -33,8 +41,13 @@ public sealed partial class LmVm
                     if (native.Fields.FirstOrDefault(f => f.Name == field)?.Value is LiveParser { Operations.Count: > 0 } parser) visual.Expressions[prop] = parser;
             return;
         }
-        var motion = item.Visual?.ParticleMotionSource;
-        var v = item.Visual = new(saved.Seed, Now) { ElapsedMs = saved.ElapsedMs, Initialized = saved.Initialized, ParticleMotionSource = motion };
+        var previous = item.Visual;
+        var v = item.Visual = new(saved.Seed, Now) { ElapsedMs = saved.ElapsedMs, Initialized = saved.Initialized,
+            ParticleMotionSource = previous?.ParticleMotionSource, Image = previous?.Image };
+        if (v.Image is { } image && saved.Image is { } frame)
+        {
+            image.FrameMs = frame.FrameMs; image.RepeatDelayMs = frame.RepeatDelayMs; image.Finished = frame.Finished;
+        }
         if (saved.Particles is { } particles) { v.Particles = new(v.Seed); v.Particles.Restore(particles); }
         if (saved.Fire is { } fire) { v.Fire = new(v.Seed); v.Fire.Restore(fire); }
         foreach (var (key, bytes) in saved.Expressions) v.Expressions[key] = LiveParser.Read(new(bytes, Encoding.UTF8));

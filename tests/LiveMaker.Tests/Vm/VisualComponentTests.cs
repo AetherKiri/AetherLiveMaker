@@ -13,6 +13,92 @@ namespace LiveMaker.Tests.Vm;
 
 public sealed class VisualComponentTests
 {
+    [Fact]
+    public void GalAnimationDrivesIndexWaitsAndSignalsCompletionOnce()
+    {
+        using var files = GameFileSystem.Open(TestResources.FixturePath("evt10"));
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Variable("ends", OperandType.Integer, VariableScope.Global, "0"),
+            Wait("GetProp(\"card\", PR_INDEX) + 1 < GetProp(\"card\", PR_COUNT)", 0)));
+        scripts.Add("end.lsb", Script(Calc("ends = ends + 1")));
+        using var vm = new LmVm(scripts) { Files = files };
+        var card = vm.Scene.Create("card", SceneObjectKind.Image);
+        vm.SetProperty("card", PropertyType.PR_SOURCE, "anim.gal");
+        card.Set(PropertyType.PR_ONPLAYEND, "end.lsb");
+        vm.Start("main.lsb"); vm.Update(0);
+        Assert.Equal(3, vm.GetProperty("card", PropertyType.PR_COUNT).AsInt());
+        Assert.True(vm.GetProperty("card", PropertyType.PR_PLAYING).AsBool());
+        vm.Update(66); Assert.Equal(0, card.Get(PropertyType.PR_INDEX).AsInt());
+        vm.Update(67); Assert.Equal(1, card.Get(PropertyType.PR_INDEX).AsInt());
+        vm.SetProperty("card", PropertyType.PR_ANIPAUSED, true);
+        vm.Update(1067); Assert.Equal(1, card.Get(PropertyType.PR_INDEX).AsInt());
+        vm.SetProperty("card", PropertyType.PR_ANIPAUSED, false);
+        vm.Update(1299); Assert.Equal(VmState.Waiting, vm.State);
+        vm.Update(1300); Assert.Equal(2, card.Get(PropertyType.PR_INDEX).AsInt());
+        Assert.Equal(VmState.Completed, vm.State);
+        vm.Update(1367); vm.Update(2400);
+        Assert.Equal(1, vm.Expressions.Resolve("ends")!.Value.AsInt());
+        Assert.False(vm.GetProperty("card", PropertyType.PR_PLAYING).AsBool());
+        vm.SetProperty("card", PropertyType.PR_INDEX, 0);
+        vm.SetProperty("card", PropertyType.PR_AUTOSCRAP, true);
+        vm.Update(2767);
+        Assert.Null(vm.Scene.Find("card"));
+        Assert.Equal(1, vm.Expressions.Resolve("ends")!.Value.AsInt());
+        Assert.Empty(vm.Diagnostics.Errors);
+    }
+
+    [Fact]
+    public void GalLoopEvaluatesItsDelayOncePerWrap()
+    {
+        using var files = GameFileSystem.Open(TestResources.FixturePath("evt10"));
+        var create = Command(CommandType.ImgNew);
+        create.Components.Add(new(PropertyType.PR_NAME, ExpressionParser.Parse("\"loop\"")));
+        create.Components.Add(new(PropertyType.PR_SOURCE, ExpressionParser.Parse("\"anim.gal\"")));
+        create.Components.Add(new(PropertyType.PR_DELAY, ExpressionParser.Parse("gap")));
+        create.Components.Add(new(PropertyType.PR_REPEAT, ExpressionParser.Parse("TRUE")));
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Variable("gap", OperandType.Integer, VariableScope.Global, "0"), create, Wait("TRUE", 0)));
+        using var vm = new LmVm(scripts) { Files = files };
+        vm.Start("main.lsb"); vm.Update(0); vm.Update(0);
+        vm.Expressions.Evaluator.Evaluate("gap = 50");
+        vm.Update(380);
+        Assert.Equal(2, vm.GetProperty("loop", PropertyType.PR_INDEX).AsInt());
+        vm.Expressions.Evaluator.Evaluate("gap = 0");
+        vm.Update(416); Assert.Equal(2, vm.GetProperty("loop", PropertyType.PR_INDEX).AsInt());
+        vm.Update(417); Assert.Equal(0, vm.GetProperty("loop", PropertyType.PR_INDEX).AsInt());
+        vm.Update(784); Assert.Equal(0, vm.GetProperty("loop", PropertyType.PR_INDEX).AsInt());
+        Assert.Empty(vm.Diagnostics.Errors);
+    }
+
+    [Fact]
+    public void GalRepeatWaitAndPartialFrameSurviveSaveAndSourceChanges()
+    {
+        using var files = GameFileSystem.Open(TestResources.FixturePath("evt10"));
+        var scripts = new MemoryScriptSource();
+        scripts.Add("main.lsb", Script(Wait("TRUE", 0)));
+        using var vm = new LmVm(scripts) { Files = files };
+        vm.Scene.Create("tile", SceneObjectKind.Tile);
+        vm.Scene.Create("image", SceneObjectKind.Image);
+        vm.SetProperty("tile", PropertyType.PR_SOURCE, "anim.gal");
+        vm.SetProperty("image", PropertyType.PR_SOURCE, "anim.gal");
+        vm.SetProperty("image", PropertyType.PR_REPEAT, true);
+        vm.SetProperty("image", PropertyType.PR_DELAY, 50);
+        vm.Start("main.lsb"); vm.Update(0); vm.Update(400);
+        Assert.Equal(0, vm.GetProperty("tile", PropertyType.PR_INDEX).AsInt());
+        Assert.Equal(2, vm.GetProperty("image", PropertyType.PR_INDEX).AsInt());
+        Assert.True(vm.SaveGame(1, "image loop"));
+        using var restored = new LmVm(scripts) { Files = files };
+        restored.AttachSaves(vm.Saves!);
+        Assert.True(restored.LoadGame(1));
+        restored.Update(16); Assert.Equal(2, restored.GetProperty("image", PropertyType.PR_INDEX).AsInt());
+        restored.Update(17); Assert.Equal(0, restored.GetProperty("image", PropertyType.PR_INDEX).AsInt());
+        restored.Update(84); Assert.Equal(1, restored.GetProperty("image", PropertyType.PR_INDEX).AsInt());
+        restored.SetProperty("image", PropertyType.PR_SOURCE, "$010203");
+        restored.Update(800);
+        Assert.False(restored.GetProperty("image", PropertyType.PR_PLAYING).AsBool());
+        Assert.Empty(restored.Diagnostics.Errors);
+    }
+
     [Theory]
     [InlineData(ParticleMotion.Snow, 1.5, 2, 4, 0)]
     [InlineData(ParticleMotion.Star, 10, 1.05, 2, 100)]
